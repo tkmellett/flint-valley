@@ -13,8 +13,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Flint Valley">
 <style>
-html,body{margin:0;height:100%;overflow:hidden;background:#2a1838;overscroll-behavior:none;touch-action:none}
-#g{position:fixed;border:0;left:0;top:0;width:100%;height:100%;transform-origin:0 0;background:#2a1838}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;height:calc(100% + env(safe-area-inset-top,0px))}
+html,body{margin:0;overflow:hidden;background:#2a1838;overscroll-behavior:none;touch-action:none}
+#g{position:absolute;border:0;left:0;top:0;width:100%;height:100%;transform-origin:0 0;background:#2a1838}
 #p{position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 </style>
 </head>
@@ -26,10 +27,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2a1838;overscroll-beh
 const probe = document.getElementById('p'), alone = !!navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
 window.FLINTSHELL = { alone };
 const f = document.createElement('iframe'); f.id = 'g'; f.title = 'Flint Valley'; f.allow = 'autoplay; fullscreen; screen-wake-lock; web-share; clipboard-write; clipboard-read; gyroscope; accelerometer'; f.src = 'game.html' + location.search; document.body.append(f);
+// iPhones leave the height of the status bar off the bottom of an upright Home Screen app, so ask the screen itself.
 function fit() {
-  const w = innerWidth, h = innerHeight, turn = alone && matchMedia('(pointer: coarse)').matches && h > w && w <= 560, s = getComputedStyle(probe), i = ['Top', 'Right', 'Bottom', 'Left'].map(k => s['padding' + k]);
-  Object.assign(f.style, turn ? { width: h + 'px', height: w + 'px', transform: `translateX(${w}px) rotate(90deg)` } : { width: '100%', height: '100%', transform: '' });
-  const [t, r, b, l] = turn ? [i[1], i[2], i[3], i[0]] : i; try { const e = f.contentDocument.documentElement.style; e.setProperty('--st', t); e.setProperty('--sr', r); e.setProperty('--sb', b); e.setProperty('--sl', l); f.contentWindow.dispatchEvent(new Event('resize')); } catch { }
+  const up = innerHeight > innerWidth, w = innerWidth, h = alone && up ? Math.max(innerHeight, screen.height || 0) : innerHeight, turn = alone && matchMedia('(pointer: coarse)').matches && h > w && w <= 560, s = getComputedStyle(probe), i = ['Top', 'Right', 'Bottom', 'Left'].map(k => s['padding' + k]);
+  Object.assign(f.style, turn ? { width: h + 'px', height: w + 'px', transform: `translateX(${w}px) rotate(90deg)` } : { width: w + 'px', height: h + 'px', transform: '' });
+  document.body.style.height = h + 'px'; const [t, r, b, l] = turn ? [i[1], i[2], i[3], i[0]] : i; try { const e = f.contentDocument.documentElement.style; e.setProperty('--st', t); e.setProperty('--sr', r); e.setProperty('--sb', b); e.setProperty('--sl', l); f.contentWindow.dispatchEvent(new Event('resize')); } catch { }
 }
 f.addEventListener('load', () => { fit(); f.contentWindow.focus(); }); addEventListener('resize', fit); addEventListener('orientationchange', () => { fit(); setTimeout(fit, 250); setTimeout(fit, 800); }); fit();
 if (alone) try { screen.orientation?.lock?.('landscape')?.catch?.(() => { }); } catch { }
