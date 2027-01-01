@@ -6,7 +6,7 @@ const theArm = () => { const i = armIt(), a = G.st.arm; return i?.nm || a && !i 
 // --- scenes. The game waits while one plays. Tap to go on. Every scene can be skipped.
 let scn = null; const scnQ = [], stBox = $0('story'), stText = $0('stext'), stWho = $0('swho'), stAsk = $0('sask'); function $0(id) { return document.getElementById(id); }
 // beat: { t: words, who, shot: camera, time: of day, tint, set: once, ask: choices, pose }
-function tell(beats, after) { if (scn) { scnQ.push([beats, after]); return; } if (panelOpen) closePanel(); cancelPlace(); dropKeys(); if (document.pointerLockElement) { I.leaving = true; document.exitPointerLock(); } scn = { beats, i: -1, t: 0, after, props: [], shot: null, time: null, wx: weather.k }; document.body.classList.add('telling'); stBox.hidden = false; nextBeat(); }
+function tell(beats, after) { if (scn) { scnQ.push([beats, after]); return; } if (panelOpen) closePanel(); if (BV.on) closeBuilder(); cancelPlace(); dropKeys(); if (document.pointerLockElement) { I.leaving = true; document.exitPointerLock(); } scn = { beats, i: -1, t: 0, after, props: [], shot: null, time: null, wx: weather.k }; document.body.classList.add('telling'); stBox.hidden = false; nextBeat(); }
 function nextBeat() { const S = scn; if (!S) return; if (S.beat?.ask && !S.beat.done) return; S.i++; const b = S.beats[S.i]; if (!b) { endTell(); return; } S.beat = b; b.ran = 1; b.set?.(S); if (b.shot) { S.shot = b.shot; S.t = 0; } if (b.time !== undefined) S.time = b.time; if (b.pose !== undefined) S.pose = b.pose; if (b.tint !== undefined) stBox.dataset.tint = b.tint; stText.textContent = typeof b.t === 'function' ? b.t() : b.t || ''; stText.className = 'pop'; void stText.offsetWidth; stText.className = 'pop go'; stWho.textContent = b.who || ''; stWho.hidden = !b.who; stAsk.textContent = ''; stBox.classList.toggle('asking', !!b.ask); if (b.ask) b.ask(stAsk, () => { b.done = 1; nextBeat(); }); if (b.sfx) sfx(b.sfx); }
 function skipTell() { // jumps to the next choice that has to be made, or to the end
   const S = scn; if (!S) return; for (let i = Math.max(0, S.i); i < S.beats.length; i++) { const b = S.beats[i]; if (b.ask && !b.done) { if (b.optional) { S.no = 1; break; } if (i === S.i) { if (!b.dflt) return; b.dflt(); b.done = 1; continue; } S.i = i - 1; S.beat = null; for (let j = 0; j < i; j++) if (S.beats[j].keep && !S.beats[j].ran) S.beats[j].set?.(S); nextBeat(); return; } if (i > S.i && b.keep) b.set?.(S); } endTell(); }
@@ -35,7 +35,7 @@ function gather(c, o = {}) { alone(true); const put = (k, a, r, rot = a + Math.P
 // --- the opening
 function opening() { const S = SPIRITS[G.spirit], g = S.name.toLowerCase(), hawk = G.spirit === 'hawk', off = companion && (() => { companion.root.position.set(P.pos.x + 2.1, Math.max(ground(P.pos.x + 2.1, P.pos.z + .6), 0) + (hawk ? 1.1 : 0), P.pos.z + .6); companion.root.rotation.y = -1.8; companion.root.visible = true; });
   tell([
-    { t: 'Cold stones. The sound of a river.', shot: t => { const x = P.pos.x, z = P.pos.z, y = ground(x, z); shotAt(x + 1.2, y + 3.4 - Math.min(1.2, t * .12), z + 1.7); camera.lookAt(x, y + .2, z); }, time: .27, tint: 'dream', pose: { down: true }, set: () => { if (companion) companion.root.visible = false; } },
+    { t: waterDist(P.pos.x, P.pos.z) < 45 ? 'Cold stones. The sound of a river.' : 'Cold earth. Wind, high in the leaves.', shot: t => { const x = P.pos.x, z = P.pos.z, y = ground(x, z); shotAt(x + 1.2, y + 3.4 - Math.min(1.2, t * .12), z + 1.7); camera.lookAt(x, y + .2, z); }, time: .27, tint: 'dream', pose: { down: true }, set: () => { if (companion) companion.root.visible = false; } },
     { t: 'You do not know this place. You do not know how you came here.' },
     { t: () => `One word is left, and you take it for your name: ${G.char.name}.` },
     { t: `Something is watching you. A ${g}, pale as breath.`, shot: meShot(5.5, 1.5, .8, .04), tint: '', pose: {}, set: off, sfx: 'spirit' },
@@ -71,7 +71,7 @@ const startV = () => isNew() ? Math.min(58, 40 + (G.fame || 0) * .7 + Math.max(0
 const ACTS = ['', 'Survive and build a home', 'Earn trust', 'Bring the valley together'], hasKind = r => G.items.some(i => r.test(i.k)), bestT = () => TK.filter(metT).sort((a, b) => trustOf('t:' + b) - trustOf('t:' + a))[0], topTrust = () => Math.max(0, ...TK.filter(metT).map(k => trustOf('t:' + k)));
 const settled = () => !isNew() && G.villagers.length > 0, STEPS = [
   ['guide', 2, () => G.done.lookout ? 'Follow a light and walk up slowly to meet a spirit animal' : 'Climb to the top of a giant tree, to see where the four guides wait', () => !!G.spirit],
-  ['fire', 1, () => !(G.done.wood || G.inv.wood > 3) ? 'Gather some fallen wood. There is plenty in the clearing above the river' : !(G.done.stone || G.inv.stone > 2) ? 'Find flint. Look for dark stones' : 'Open Build and make a fire pit', () => buildings.some(b => b.k === 'fire' && b.prog >= 1) || said('call') || settled()],
+  ['fire', 1, () => !(G.done.wood || G.inv.wood > 3) ? 'Gather some fallen wood. Look for broken branches on the ground' : !(G.done.stone || G.inv.stone > 2) ? 'Find flint. Look for dark stones' : 'Open Build and make a fire pit', () => buildings.some(b => b.k === 'fire' && b.prog >= 1) || said('call') || settled()],
   ['tool', 1, () => !(G.done.fibre || G.inv.fibre) ? 'Cut some hemp, the tall pale stalks' : 'Make a hatchet in the Workshop, so you can fell trees', () => hasKind(/hatchet/) || settled()],
   ['arm', 1, () => 'Make a weapon with your own hands, in the Workshop', () => !!G.st.arm || !isNew()],
   ['home', 1, () => G.done.chop ? 'Build a lean-to or a bark hut, so there is room for someone else' : 'Chop down a tree for wood and bark. Elms give the most bark', () => beds() > 0 || settled()],
@@ -103,7 +103,7 @@ function foundAt(kind) { const i = FOUND.findIndex((f, i) => f[0] === kind && !(
 storyParts.push(body => { const L = G.st.found || []; if (!L.length) return; const u = el('ul', { className: 'why' }); for (const i of L) u.append(el('li', { textContent: FOUND[i][1] })); body.append(el('h2', { textContent: 'Found in the valley' }), u); });
 
 // --- what is due. Scenes wait for a quiet moment.
-let stT = 0; const quiet = () => !panelOpen && !scn && !placing && !scout && !raid && !raidOut && !P.air && !P.swim && !P.atk && !P.act && !P.aim && P.hurt < .1 && !raiders.some(r => !r.dead && (r.st === 'fight' || r.raid || r.amb)) && !animals.some(a => !a.dead && a.st === 'hunt' && dist2(a.x, a.z, P.pos.x, P.pos.z) < 40);
+let stT = 0; const quiet = () => !panelOpen && !scn && !BV.on && !placing && !scout && !raid && !raidOut && !P.air && !P.swim && !P.atk && !P.act && !P.aim && P.hurt < .1 && !raiders.some(r => !r.dead && (r.st === 'fight' || r.raid || r.amb)) && !animals.some(a => !a.dead && a.st === 'hunt' && dist2(a.x, a.z, P.pos.x, P.pos.z) < 40);
 const BEATS = [ // [id, ready, do]
   ['wake', () => isNew(), opening],
   ['call', () => isNew() ? buildings.some(b => b.k === 'fire' && b.prog >= 1 && dist2(b.x, b.z, P.pos.x, P.pos.z) < 25) : !!G.spirit && !P.climb && !P.boat && !P.ride && G.st.join < uT.value, () => theCall(!isNew())]
