@@ -16,7 +16,7 @@ const nameOf = id => bondNamers[id[0]](id), villName = r => { if (r.name) return
 function trust(id, n, why, o = {}) {
   if (!G || !n) return 0; const b = bond(id), neg = n < 0; if (b.day !== G.day) { b.day = G.day; b.rep = {}; b.lost = b.won = 0; }
   const c = Math.min(3, b.rep[why] || 0); b.rep[why] = c + 1; if (!o.flat) n *= neg ? [1, .7, .5, .35][c] : [1, .6, .35, .15][c]; // the same thing again counts for less
-  if (neg) { if (o.harm) b.harm = Math.min(10, (b.harm || 0) + o.harm); if (!o.big) { n = -Math.min(-n, Math.max(0, 14 - b.lost)); b.lost -= n; } } else { n /= 1 + (b.harm || 0) * .2; if (!o.big) { n = Math.min(n, Math.max(0, 24 - b.won)); b.won += n; } }
+  if (neg) { if (o.harm) b.harm = Math.min(10, (b.harm || 0) + o.harm); if (!o.big) { n = -Math.min(-n, Math.max(0, 14 - b.lost)); b.lost -= n; } } else { n /= 1 + (b.harm || 0) * .2; if (sk('speaker')) n *= 1.25; if (!o.big) { n = Math.min(n, Math.max(0, 24 - b.won)); b.won += n; } }
   const was = moodNo(id), v0 = b.v; let to = clamp(b.v + n, 0, 100); const lo = bondFloors[id[0]]?.(id, b, o) ?? 0; if (neg && to < lo) { b.pushed = 1; to = Math.min(v0, lo); } b.v = to; n = b.v - v0; if (b.war && b.v >= 35) b.war = 0; // a war lasts until trust is properly rebuilt
   const e = b.log[0]; if (e && e.w === why && e.d === G.day) e.n += n; else { b.log.unshift({ d: G.day, n, w: why }); b.log.length = Math.min(6, b.log.length); }
   if (!o.quiet && (Math.abs(n) >= .5 || neg)) toast(`${nameOf(id)}: ${why}`, 3.4, n < 0 || neg ? 'down' : 'up');
@@ -49,7 +49,7 @@ const bondActs = list => { const d = el('div', { className: 'acts' }); for (cons
 let villWord = r => ({ Devoted: 'Works hard and stands firm.', Settled: 'Glad to be here.', Unhappy: 'Grumbling.', 'Fed up': 'Dragging their feet.', Leaving: 'Thinking of leaving.' })[moodOf('v:' + r.id)];
 
 // --- loyalty. It follows from how the village is doing: food, room, safety and shared victories.
-const loyWork = r => [1.25, 1, .75, .45, .3][moodNo('v:' + r.id)], loyFight = r => .7 + trustOf('v:' + r.id) * .006;
+const loyWork = r => [1.25, 1, .75, .45, .3][moodNo('v:' + r.id)], loyFight = r => (.7 + trustOf('v:' + r.id) * .006) * (P.rally > 0 ? 1.7 : 1);
 function villFought(won) { for (const r of G.villagers) { trust('v:' + r.id, won ? 4 : -4, won ? 'you drove the attackers off together' : 'attackers took your supplies', { quiet: 1 }); } }
 let moodBatch = null;
 bondMoods.v = (id, now, was, b) => {

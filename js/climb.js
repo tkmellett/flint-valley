@@ -46,7 +46,7 @@ function climbSpots(x, z, add) { // things to grab, for someone standing here
 }
 
 // --- each frame on a surface
-function tire(n) { const low = G.stam > 25; G.stam = Math.max(0, G.stam - n * (1 - .04 * at('fit')) * (1 - .1 * sk('hardy'))); if (low && G.stam <= 25) { toast('Your arms are tiring. Find somewhere to rest, or climb down.', 4); sfx('hurt'); } }
+function tire(n) { const low = G.stam > 25; G.stam = Math.max(0, G.stam - n * (1 - .04 * at('fit')) * (1 - .1 * sk('hardy')) * (sk('climber') ? .67 : 1)); if (low && G.stam <= 25) { toast('Your arms are tiring. Find somewhere to rest, or climb down.', 4); sfx('hurt'); } }
 const recover = dt => { G.stam = Math.min(100, G.stam + dt * (13 + 16 * climbK())); };
 function learn(q, dm, v) { // practice: harder and higher counts for more, repeats for less
   const d = surfDiff(q, v), k = climbK(), r = G.cl[climbKey(q)], n = r ? Math.max(0, r[0] - (G.day - r[1]) * .5) : 0, many = q.t && G.clt?.[1] === G.day ? G.clt[0] : 0, g = dm * (.25 + 2 * d ** 1.3) * (1 + v / 24) / (1 + 2.6 * n) / (1 + .18 * many) * clamp(1.15 + (d + .1 - k) * 1.1, .15, 1.45); G.cp = Math.min(CPMAX, G.cp + g); q.gain += g; grow('fit', dm * .16); grow('dex', dm * .05);

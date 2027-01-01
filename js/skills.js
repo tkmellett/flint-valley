@@ -51,9 +51,9 @@ const itemBy = id => id ? G.items.find(i => i.id === id) : null, WSLOTS = ['head
 const wornItems = () => WSLOTS.map(s => itemBy(G.eq[s])).filter(Boolean), curItem = () => P.set == null ? null : itemBy(G.eq.w[P.set][0]), fitsOff = (main, off) => !!off && (!main ? true : main.k && GEAR[main.k].kind === 'bow' ? off.k === 'quiver' : GEAR[main.k].hands === 1 && off.k !== 'quiver'), offItem = () => { if (P.set == null) return null; const m = curItem(), o = itemBy(G.eq.w[P.set][1]); return fitsOff(m, o) ? o : null; };
 const isWorn = id => G.eq.w.some(w => w.includes(id)) || WSLOTS.some(s => G.eq[s] === id), bagItems = () => G.items.filter(i => !isWorn(i.id));
 let gearMemo = {}; // recalculated whenever gear changes
-const gearSum = st => remSum(st) + (gearMemo[st + P.set] ??= wornItems().concat(offItem() || []).reduce((n, i) => { const v = GEAR[i.k][st] || 0; return n + v * (v > 0 ? 1 + .15 * i.up : 1) + lineOf(i, st); }, setSum(st))), wornMagic = m => gearMemo['m' + m] ??= wornItems().concat(G.eq.w.map(w => itemBy(w[1])).filter(i => i && GEAR[i.k].slot === 'off')).reduce((n, i) => n + (i.mg?.k === m ? i.mg.r : 0), 0);
+const gearSum = st => remSum(st) + (gearMemo[st + P.set] ??= wornItems().concat(offItem() || []).reduce((n, i) => { const v = GEAR[i.k][st] || 0; return n + v * (v > 0 ? 1 + .15 * i.up + .02 * wornLv(i) + (st === 'arm' ? .15 * sk('suit') : 0) : 1) + lineOf(i, st); }, setSum(st))), wornMagic = m => gearMemo['m' + m] ??= wornItems().concat(G.eq.w.map(w => itemBy(w[1])).filter(i => i && GEAR[i.k].slot === 'off')).reduce((n, i) => n + (i.mg?.k === m ? i.mg.r : 0), 0);
 const bagCap = () => 18 + Math.round(gearSum('carry')) + (beasts.some(b => b.d.pack && b.d.own) ? 16 : 0), armPct = () => Math.min(65, gearSum('arm') + 5 * wornMagic('hide'));
-const wDmg = it => it ? 1 + .13 * it.up : 1;
+const wDmg = it => it ? (1 + .13 * it.up) * (1 + .02 * wornLv(it)) : 1;
 function syncLoad() { gearMemo = {}; const k = id => itemBy(id)?.k || null, L = G.load; L.a = k(G.eq.w[0][0]); L.b = k(G.eq.w[1][0]); L.c = k(G.eq.w[2][0]); L.body = k(G.eq.body); L.feet = k(G.eq.feet); L.head = k(G.eq.head); L.hands = k(G.eq.hands); L.neck = k(G.eq.neck); if (P.set != null) tool = 'abc'[P.set] && L['abc'[P.set]] || 'fists'; }
 function gainItem(k, up = 0, mg = null, quiet) { if (bagItems().length >= bagCap()) { toast('Your bag is full, so the ' + itemName(k).toLowerCase() + ' was left behind.'); return null; } const it = { id: G.nextId++, k, up, mg }; if (SHAPES[k]) Object.assign(it, { p: plainParts(k), q: .4 + .05 * up, w: 100, d: {}, h: [[G.day, 'came to you']], mk: 0 }); G.items.push(it); if (!quiet) toast(fullName(it) + ' is in your bag.', 3.5); return it; }
 const fullName = it => it.nm ? it.nm + (it.up ? ' +' + it.up : '') : (it.mg ? MAGIC[it.mg.k].name + ' ' : '') + (it.mg ? itemName(it.k).toLowerCase() : itemName(it.k)) + (it.ln ? ', ' + LINING[it.ln.s][1].toLowerCase() + '-lined' : '') + (it.up ? ' +' + it.up : '');
@@ -71,15 +71,15 @@ const ATTR = {
   fit: { name: 'Fitness', by: 'running, swimming, climbing', gives: 'more health and energy, faster running, stronger swimming' }, str: { name: 'Strength', by: 'melee, chopping', gives: 'harder blows and bow shots, trees fall sooner' }, dex: { name: 'Dexterity', by: 'landing shots, setting traps', gives: 'steadier aim, faster draw, better balance on branches' },
   int: { name: 'Intelligence', by: 'building, crafting', gives: 'cheaper building, more experience' }, per: { name: 'Perception', by: 'sneaking, tracking, exploring', gives: 'tracks last longer, quieter movement' }, led: { name: 'Leadership', by: 'your village’s work, winning fights', gives: 'villagers bring more, cheaper training, more followers' }
 };
-const attrNeed = l => 22 * (l - 1) ** 1.7, attrLv = k => { const x = G.at[k]; let l = 1; while (l < 10 && x >= attrNeed(l + 1)) l++; return l; }, at = k => G ? attrLv(k) - 1 : 0;
-function grow(k, n) { const a = attrLv(k); G.at[k] += n; if (attrLv(k) > a) { toast(ATTR[k].name + ' is now ' + (a + 1) + '.', 4); sfx('good'); } }
+const attrNeed = l => 22 * (l - 1) ** 1.7, attrLv = k => { const x = G.at[k]; let l = 1; while (l < 10 && x >= attrNeed(l + 1)) l++; return l; }, at = k => G ? attrLv(k) - 1 + (G.ab?.[k] || 0) : 0;
+function grow(k, n) { const tr = { int: ['make', 1.7], led: ['voice', 1.8], per: ['wild', 1.3], fit: ['wild', .5] }[k]; if (tr) gainIn(tr[0], n * tr[1]); const a = attrLv(k); G.at[k] += n; if (attrLv(k) > a) { toast(ATTR[k].name + ' is now ' + (a + 1) + '.', 4); sfx('good'); } }
 const SKILLS = {
   eagle: { name: 'Eagle eye', about: 'Zoom further: 2.4, 3.4, then 5 times.' }, quick: { name: 'Quick draw', about: 'Draw the bow 18% faster per rank.' }, vital: { name: 'Vital shot', about: 'Well-placed shots do 25% more per rank.' },
   light: { name: 'Light step', about: 'Animals and raiders notice you 14% less per rank.' }, trapper: { name: 'Trapper', about: 'Traps catch 35% more often per rank.' },
   brawler: { name: 'Fighter', about: 'Melee damage up 15% per rank.' }, dual: { name: 'Two hands', about: 'Attack faster with a weapon in each hand.' }, hardy: { name: 'Hardy', about: 'Hunger, cold and tiredness come 18% slower per rank.' }, teacher: { name: 'Teacher', about: 'Villagers train in 25% less time per rank.' }
 };
 const sk = k => G?.sk?.[k] || 0, levelNeed = l => Math.round(45 * l ** 1.35), zoomMax = () => [1.8, 2.4, 3.4, 5][sk('eagle')] * (1 + gearSum('zoom') / 100);
-function addXp(n) { G.xp += n * (1 + .05 * at('int') + .08 * wornMagic('raven')) * (hasStation('stories') ? 1.1 : 1); while (G.xp >= levelNeed(G.lvl)) { G.xp -= levelNeed(G.lvl); G.lvl++; G.pts++; toast('Level ' + G.lvl + '. You have a skill point to spend.', 5); sfx('spirit'); } }
+function addXp(n) { G.xp += n * (1 + .05 * at('int') + .08 * wornMagic('raven')) * (hasStation('stories') ? 1.1 : 1); while (G.xp >= levelNeed(G.lvl)) { G.xp -= levelNeed(G.lvl); G.lvl++; G.pts++; G.apts = (G.apts || 0) + 1; toast('Level ' + G.lvl + '. You have a perk point and an attribute point to spend.', 5, 'up'); sfx('spirit'); } }
 const maxHp = () => 100 + 6 * at('fit') + Math.round(gearSum('hp')) + 10 * wornMagic('heart'), curW = () => tool === 'fists' ? WEAPONS.fists : curItem()?.p && curItem().k === tool ? weaponOf(curItem()) : WEAPONS[tool] || WEAPONS.fists, offNow = () => tool === 'fists' ? null : offItem()?.k || null;
 // Older saves gain the new parts here.
 function upgradeSave(g) {
@@ -90,5 +90,5 @@ function upgradeSave(g) {
   }
   g.inv.quartz ??= 0; g.inv.herb ??= 0; g.mood ??= 0; g.dawn ??= g.day; if (g.cp == null) { // the climbing bar starts from what they had already learned
     const f = Math.min(3, g.sk.foot || 0); g.cp = cpFor([0, .18, .34, .5][f] + (g.char.skill === 'Scout' ? .18 : 0) + (g.done.lookout && !f ? .05 : 0)); delete g.sk.foot; }
-  g.cl ??= {}; g.tops ??= {}; g.v = 3; trustSave(g); tribeSave(g); g.boats ??= []; g.beasts ??= []; g.nextA ??= 1; goodsSave(g); forgeSave(g); idSave(g); marketSave(g); storySave(g); yearSave(g); lmSave(g); return g;
+  g.cl ??= {}; g.tops ??= {}; g.v = 3; trustSave(g); tribeSave(g); g.boats ??= []; g.beasts ??= []; g.nextA ??= 1; goodsSave(g); forgeSave(g); idSave(g); marketSave(g); storySave(g); yearSave(g); lmSave(g); treeSave(g); return g;
 }

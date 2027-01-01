@@ -25,7 +25,7 @@ const baseWorth = k => k.startsWith('i:') ? itemWorth(itemBy(+k.slice(2))) : k.s
 const soldDrop = n => Math.max(.3, 1 / (1 + n / 45));
 function giveWorth(k, o, note) { const sold = { ...(G.tr[k].sold || {}) }; let tot = 0; for (const key in o) { const [m] = leanOf(k, key), v = baseWorth(key), s = soldKey(key); for (let i = 0; i < o[key]; i++) { tot += v * m * soldDrop(sold[s] || 0); sold[s] = (sold[s] || 0) + v; } } if (note) note.sold = sold; return tot; }
 const takeWorth = (k, o) => Object.entries(o).reduce((n, [key, c]) => n + baseWorth(key) * Math.max(.55, leanOf(k, key)[0]) * c, 0);
-const askRate = k => clamp(1.5 - trustOf('t:' + k) * .0045 - fameK(), 1.08, 1.5); // they always want a little more than even, less so from friends
+const askRate = k => clamp(1.5 - trustOf('t:' + k) * .0045 - fameK() - .05 * sk('silver') - .002 * tl('voice'), 1.02, 1.5); // they always want a little more than even, less so from friends
 function stockOf(k) {
   const t = G.tr[k], v = trustOf('t:' + k), top = n => Math.max(1, Math.round(n * (.6 + v / 125))), s = t.stock ??= { day: G.day, n: Object.fromEntries(MARKET[k].stock.map(([q, n]) => [q, top(n)])) }; if (s.day < G.day) { const d = Math.min(6, G.day - s.day); for (const [q, n] of MARKET[k].stock) { const one = /^(g|boat):/.test(q); s.n[q] = Math.min(top(n), (s.n[q] || 0) + (one ? (d + (s.wait?.[q] || 0)) / 5 | 0 : Math.ceil(n * .34) * d)); if (one) (s.wait ??= {})[q] = s.n[q] ? 0 : (s.wait?.[q] || 0) + d; } s.day = G.day; }
   const o = {}; for (const [q, , min] of MARKET[k].stock) o[q] = { n: t.short?.until > G.day && t.short.it === q || G.tasks[k]?.hunger && TRADEFOOD.includes(q) ? 0 : s.n[q] || 0, min }; return o; }
