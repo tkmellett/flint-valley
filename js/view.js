@@ -2,10 +2,19 @@
 const VIEWS = [['close', 'Over the shoulder'], ['far', 'Third person'], ['first', 'First person']];
 let viewK = store.get('flint-view'); if (!VIEWS.some(v => v[0] === viewK)) viewK = 'close';
 // True while the world is really being seen through your eyes: not in scenes, scouting or building from above.
-// Climbing pulls the camera back, because up close all you would see is bark or rock.
-const fpv = () => viewK === 'first' && scr === 'play' && !scn && !scout && !BV.on && !P.climb && !P.ledge;
-function setView(k, say = true) { viewK = k; store.set('flint-view', k); if (k !== 'first') camD = Math.max(camD, 1.1); eyeOff.y = 0; if (say) toast(VIEWS.find(v => v[0] === k)[1] + ' view.', 1.6); }
-const nextView = () => setView(VIEWS[(VIEWS.findIndex(v => v[0] === viewK) + 1) % 3][0]);
+// Climbing is always in third person, whichever view is chosen: from facing the rock at its foot, through ledges and
+// branches, until you are off it again. Up close, all you would see is bark or rock.
+let climbT = 0, footT = 0, atFoot = false;
+function facingClimb() {
+  if (P.ride || P.boat || P.swim || P.carry || P.aim || P.zooming || P.atk || P.block || P.cave) return false; const near = (x, z) => { let b = 9; climbSpots(x, z, (d, r, label) => { if (d < r && /^Climb the/.test(label)) b = Math.min(b, d); }); return b; };
+  const a = near(P.pos.x, P.pos.z); return a < 9 && a - near(P.pos.x - Math.sin(P.yaw) * .3, P.pos.z - Math.cos(P.yaw) * .3) > .13;
+}
+function climbView(dt) {
+  if (P.climb || P.ledge || P.branch) climbT = .8; else if (P.air && climbT > 0) return; else { if ((footT -= dt) < 0) { footT = .12; atFoot = facingClimb(); } climbT = atFoot ? Math.max(climbT, .6) : climbT - dt; }
+}
+const fpv = () => viewK === 'first' && scr === 'play' && !scn && !scout && !BV.on && climbT <= 0 && !P.climb;
+function setView(k, say = true) { viewK = k; store.set('flint-view', k); eyeOff.y = 0; if (say) toast(VIEWS.find(v => v[0] === k)[1] + ' view.', 1.6); }
+const nextView = () => P.climb || P.ledge || P.branch ? toast('Climbing is always in third person.', 1.8) : setView(VIEWS[(VIEWS.findIndex(v => v[0] === viewK) + 1) % 3][0]);
 
 // Your own head is not drawn in first person, but it still casts its shadow.
 const NOHEAD = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }), eyeOff = V(), eyeNow = V();
@@ -15,7 +24,7 @@ function eyeCamera(dt, aim, yaw, pit) {
   if (!eyeOff.y || eyeOff.distanceTo(eyeNow) > 1.5) eyeOff.copy(eyeNow); else eyeOff.lerp(eyeNow, Math.min(1, dt * 11));
   camPos.copy(P.pos).add(eyeOff); camPos.x -= Math.sin(yaw) * .13; camPos.z -= Math.cos(yaw) * .13; camPos.y = Math.max(camPos.y, gridAt(camPos.x, camPos.z) + .3, camPos.y < .18 ? .18 : -9);
   if (FT.shake > .01) { const q = FT.shake * .1, t = uT.value * 60; camPos.x += Math.sin(t) * q; camPos.y += Math.sin(t * 1.3 + 1) * q; }
-  camD = 0; camera.position.copy(camPos); camera.lookAt(look.copy(camPos).add(camDir)); const f = ((aim ? 56 : 66) + (camera.aspect < .8 ? 8 : 0) + (P.dash && P.speed > 7 ? 6 : 0)) / P.zf; camera.fov += (f - camera.fov) * Math.min(1, dt * 7); camera.updateProjectionMatrix();
+  camD = camD > .04 ? camD * Math.exp(-dt * 10) : 0; camPos.addScaledVector(camDir, -camD); camera.position.copy(camPos); camera.lookAt(look.copy(camPos).add(camDir)); const f = ((aim ? 56 : 66) + (camera.aspect < .8 ? 8 : 0) + (P.dash && P.speed > 7 ? 6 : 0)) / P.zf; camera.fov += (f - camera.fov) * Math.min(1, dt * 7); camera.updateProjectionMatrix();
 }
 // Hold the weapon up where it can be seen. Only this screen shows it: friends see the normal pose.
 function eyeArms(h, s) {
@@ -28,7 +37,7 @@ function eyeArms(h, s) {
 }
 // Just before each picture is drawn.
 function viewTick() {
-  const on = fpv() && !panelOpen, h = P.h; if (h) { h.head.material = on ? NOHEAD : HMAT; if (on) h.root.visible = P.zm < .3; }
+  const on = fpv() && !panelOpen && camD < .45, h = P.h; if (h) { h.head.material = on ? NOHEAD : HMAT; if (on) h.root.visible = P.zm < .3; }
   const near = on ? .06 : .15; if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
   // The spirit animal fades when it walks right up to the camera, rather than filling the screen.
   if (companion && scr === 'play' && !scn) companion.body.material.opacity = guideFade * (.12 + .88 * smooth(.8, 2.6, camera.position.distanceTo(companion.root.position)));
