@@ -153,9 +153,11 @@ const ANIMALS = {
   hawk: { parts: () => [part(ball(.15), '#8a5a36', [0, 0, 0], [0, 0, 0], [.8, .8, 1.7]), part(ball(.09), '#6b4526', [0, .06, .26]), part(cone(.03, .09, 4), '#e5b033', [0, .05, .37], [1.7, 0, 0]), part(box(.2, .02, .28), '#b5482a', [0, 0, -.34]), ...eyes(.055, .09, .32, .014)], wings: true, legs: null }
 };
 const animalGeo = {};
+// Spirit animals are see-through. Marking out their shape first stops the parts inside showing through each other.
+const GHOSTD = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 function makeAnimal(kind, ghost) {
   const A = ANIMALS[kind], g = animalGeo[kind] ??= { body: bake(A.parts()), leg: A.legs && leg(...A.legs.slice(0, 4)), wL: A.wings && wing(1), wR: A.wings && wing(-1) };
-  const mat = ghost || MAT, add = (geo, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.castShadow = !ghost; m.position.set(x, y, z); return m; }, root = new THREE.Group(), body = add(g.body, 0, 0, 0), legs = [];
+  const mat = ghost || MAT, add = (geo, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.castShadow = !ghost; m.position.set(x, y, z); if (ghost) { const d = new THREE.Mesh(geo, GHOSTD); d.renderOrder = 1; m.renderOrder = 2; m.add(d); } return m; }, root = new THREE.Group(), body = add(g.body, 0, 0, 0), legs = [];
   root.add(body); if (A.wings) legs.push(add(g.wL, .08, .03, .05), add(g.wR, -.08, .03, .05)); else for (const [x, y, z] of A.legs.slice(4)) legs.push(add(g.leg, x, y, z), add(g.leg, -x, y, z));
   if (legs.length) root.add(...legs); return { root, body, legs, phase: R() * 6, A };
 }
